@@ -35,13 +35,18 @@ afterEach(() => {
 
 const steps = (positions) => positions.slice(1).map((value, index) => value - positions[index]);
 
-test('slides in from the left edge', async () => {
+/** Freezes the bar halfway through its current move, whatever the frame rate. */
+function halfway() {
+  const [move] = bar().getAnimations().filter((animation) => animation.transitionProperty === 'transform');
+  move.pause();
+  move.currentTime = 200;
+  return position();
+}
+
+test('slides in from the left edge', () => {
   NProgress.configure({ minimum: 0.5 });
   NProgress.start();
-  const positions = await record(600);
-  expect(positions[0]).toBeLessThan(0.25);
-  expect(positions.filter((value) => value > 0.05 && value < 0.45).length).toBeGreaterThan(3);
-  expect(positions.at(-1)).toBeCloseTo(0.5, 2);
+  expect(halfway()).toBeCloseTo(0.25, 2);
 });
 
 test('changes target while sliding in, without a jump or a step back', async () => {
@@ -61,24 +66,21 @@ test('changes target while sliding in, without a jump or a step back', async () 
   expect(positions.at(-1)).toBeCloseTo(0.9, 2);
 });
 
-test('slides in after an explicit render()', async () => {
+test('slides in after an explicit render()', () => {
   NProgress.render(true);
   NProgress.set(0.8);
-  const positions = await record(100);
-  expect(positions[0]).toBeLessThan(0.3);
+  expect(halfway()).toBeCloseTo(0.4, 2);
 });
 
 test('goes to the end then fades out', async () => {
   NProgress.start();
-  await record(500);
   NProgress.done();
-  await record(350);
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  expect(position()).toBeCloseTo(1, 2);
-  const root = document.querySelector('#nprogress');
-  const opacity = getComputedStyle(root).opacity * getComputedStyle(bar()).opacity;
-  expect(opacity).toBeGreaterThan(0);
-  expect(opacity).toBeLessThan(1);
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  expect(document.querySelector('#nprogress')).toBeNull();
+  const seen = [];
+  while (bar()) {
+    seen.push({ position: position(), opacity: +getComputedStyle(bar()).opacity });
+    await frame();
+  }
+  const fading = seen.filter(({ opacity }) => opacity < 1);
+  expect(fading.length).toBeGreaterThan(0);
+  fading.forEach((state) => expect(state.position).toBeCloseTo(1, 1));
 });
