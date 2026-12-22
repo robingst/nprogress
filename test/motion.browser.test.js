@@ -1,86 +1,77 @@
-// What is really on screen, frame by frame.
-import { afterEach, beforeEach, expect, test } from 'vitest';
+// What is really on screen. Animations are frozen at a given time: the frame rate of the machine does not matter.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { addStyles, load } from './load.js';
+
+const SPEED = 400;
 
 let NProgress;
 let style;
 const bar = () => document.querySelector('#nprogress .bar');
-const frame = () => new Promise(requestAnimationFrame);
 /** Right edge of the bar, from 0 to 1. */
 const position = () => bar().getBoundingClientRect().right / document.documentElement.clientWidth;
 
-async function record(duration, onFrame = () => {}) {
-  const positions = [];
-  positions.times = [];
-  const start = performance.now();
-  while (performance.now() - start < duration) {
-    const time = await frame();
-    onFrame(time - start);
-    positions.push(position());
-    positions.times.push(time);
-  }
-  return positions;
+/** Freezes the current transition of the bar at `progress`, from 0 to 1. */
+function freeze(progress, property = 'transform') {
+  const [transition] = bar().getAnimations().filter((animation) => animation.transitionProperty === property);
+  transition.pause();
+  transition.currentTime = progress * SPEED;
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   NProgress = load();
-  NProgress.configure({ trickle: false, speed: 400 });
+  NProgress.configure({ trickle: false, speed: SPEED });
   style = addStyles();
 });
 
 afterEach(() => {
   NProgress.remove();
   style.remove();
+  vi.useRealTimers();
 });
-
-const steps = (positions) => positions.slice(1).map((value, index) => value - positions[index]);
-
-/** Freezes the bar halfway through its current move, whatever the frame rate. */
-function halfway() {
-  const [move] = bar().getAnimations().filter((animation) => animation.transitionProperty === 'transform');
-  move.pause();
-  move.currentTime = 200;
-  return position();
-}
 
 test('slides in from the left edge', () => {
   NProgress.configure({ minimum: 0.5 });
   NProgress.start();
-  expect(halfway()).toBeCloseTo(0.25, 2);
-});
-
-test('changes target while sliding in, without a jump or a step back', async () => {
-  let isMoved = false;
-  NProgress.start();
-  const positions = await record(900, (time) => {
-    if (!isMoved && time > 150) {
-      isMoved = true;
-      NProgress.set(0.9);
-    }
-  });
-  expect(Math.min(...steps(positions))).toBeGreaterThan(-0.005);
-  // The whole width takes `speed`: a step longer than that for its duration is a jump.
-  const { times } = positions;
-  const excess = steps(positions).map((step, index) => step - (times[index + 1] - times[index]) / 400);
-  expect(Math.max(...excess)).toBeLessThan(0.05);
-  expect(positions.at(-1)).toBeCloseTo(0.9, 2);
+  freeze(0);
+  expect(position()).toBeCloseTo(0, 2);
+  freeze(0.5);
+  expect(position()).toBeCloseTo(0.25, 2);
 });
 
 test('slides in after an explicit render()', () => {
   NProgress.render(true);
   NProgress.set(0.8);
-  expect(halfway()).toBeCloseTo(0.4, 2);
+  freeze(0.5);
+  expect(position()).toBeCloseTo(0.4, 2);
 });
 
-test('goes to the end then fades out', async () => {
+test('changes target while sliding in, from where it is', () => {
+  NProgress.configure({ minimum: 0.4 });
+  NProgress.start();
+  freeze(0.5);
+  expect(position()).toBeCloseTo(0.2, 2);
+  NProgress.set(0.9);
+  freeze(0);
+  expect(position()).toBeCloseTo(0.2, 2);
+  freeze(0.5);
+  expect(position()).toBeCloseTo(0.55, 2);
+  freeze(1);
+  expect(position()).toBeCloseTo(0.9, 2);
+});
+
+test('goes to the end, fades out, then disappears', () => {
   NProgress.start();
   NProgress.done();
-  const seen = [];
-  while (bar()) {
-    seen.push({ position: position(), opacity: +getComputedStyle(bar()).opacity });
-    await frame();
-  }
-  const fading = seen.filter(({ opacity }) => opacity < 1);
-  expect(fading.length).toBeGreaterThan(0);
-  fading.forEach((state) => expect(state.position).toBeCloseTo(1, 1));
+  freeze(1);
+  expect(position()).toBeCloseTo(1, 2);
+  expect(getComputedStyle(bar()).opacity).toBe('1');
+
+  vi.advanceTimersByTime(SPEED);
+  freeze(0.5, 'opacity');
+  expect(+getComputedStyle(bar()).opacity).toBeCloseTo(0.5, 2);
+  expect(position()).toBeCloseTo(1, 2);
+
+  vi.advanceTimersByTime(SPEED);
+  expect(bar()).toBeNull();
 });
