@@ -2,7 +2,7 @@
   "name": "nprogress",
   "repo": "robingst/nprogress",
   "description": "slim progress bar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "keywords": ["progress","bar","spinner"],
   "development": {
     "chaijs/chai": "*",

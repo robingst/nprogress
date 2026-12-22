@@ -1,3 +1,22 @@
+## v1.1.0 - December 22, 2026
+
+Added:
+
+ * `delay`, to show nothing for short loadings. (#169, #207)
+ * `fail()`, which stops the bar in red. (#38, #177)
+ * `create()`, for several independent bars. (#131)
+ * `nprogress/next`, for the Next.js App Router. (#247)
+ * `nprogress/react`, with the `useNProgress()` hook.
+ * CSS variables for the colors, the height, the size of the spinner and the `z-index`. (#238)
+ * `direction`, to go from right to left. (#143, #206)
+ * `label`, `failLabel` and `announce`, for screen readers. The bar now has the `progressbar` role and a name.
+
+Changed:
+
+ * The animations respect the `prefers-reduced-motion` setting of the visitor.
+ * The package has an `exports` field: files that are not meant to be imported no longer can be.
+ * `promise()` ends the bar just after the last promise settles, so that a `catch` can call `fail()`.
+
 ## v1.0.0 - December 22, 2026
 
 First version of this fork, based on the master branch of

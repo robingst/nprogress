@@ -1,6 +1,6 @@
 {
   "name": "nprogress",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Slim progress bars. A maintained, API-compatible fork of rstacruz/nprogress.",
   "author": "Rico Sta. Cruz <hi@ricostacruz.com>",
@@ -15,6 +15,25 @@
   "main": "nprogress.js",
   "types": "nprogress.d.ts",
   "style": "nprogress.css",
+  "exports": {
+    ".": {
+      "types": "./nprogress.d.ts",
+      "style": "./nprogress.css",
+      "default": "./nprogress.js"
+    },
+    "./react": {
+      "types": "./react.d.mts",
+      "default": "./react.mjs"
+    },
+    "./next": {
+      "types": "./next.d.mts",
+      "default": "./next.mjs"
+    },
+    "./nprogress": "./nprogress.js",
+    "./nprogress.js": "./nprogress.js",
+    "./nprogress.css": "./nprogress.css",
+    "./package.json": "./package.json"
+  },
   "sideEffects": [
     "*.css"
   ],
@@ -22,19 +41,35 @@
     "nprogress.js",
     "nprogress.css",
     "nprogress.d.ts",
+    "hold.mjs",
+    "react.mjs",
+    "react.d.mts",
+    "next.mjs",
+    "next.d.mts",
     "History.md",
     "License.md"
   ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p test",
-    "lint": "oxlint nprogress.js test bench",
+    "lint": "oxlint nprogress.js hold.mjs react.mjs next.mjs test bench",
     "bench": "node bench/bench.mjs"
   },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@types/react": "^19.3.4",
     "@vitest/browser-playwright": "^5.1.2",
     "oxlint": "^1.99.0",
     "playwright": "1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

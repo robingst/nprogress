@@ -1,6 +1,17 @@
+/*
+ * To customize, set these variables on `:root` or on any parent of the bar:
+ *
+ *   --nprogress-color: #29d;
+ *   --nprogress-error-color: #e5484d;
+ *   --nprogress-height: 2px;
+ *   --nprogress-spinner-size: 18px;
+ *   --nprogress-z-index: 1031;
+ */
+
 /* Make clicks pass-through, and take no room in a flex or grid page.
    It covers its container exactly, so that `absolute` parts are placed as if it was not there. */
-#nprogress {
+#nprogress,
+.nprogress-extra {
   pointer-events: none;
 
   position: absolute;
@@ -10,51 +21,89 @@
   left: 0;
 }
 
-#nprogress .bar {
-  background: #29d;
+.nprogress-error {
+  --nprogress-color: var(--nprogress-error-color, #e5484d);
+}
+
+#nprogress .bar,
+.nprogress-extra .bar {
+  background: var(--nprogress-color, #29d);
 
   position: fixed;
-  z-index: 1031;
+  z-index: var(--nprogress-z-index, 1031);
   top: 0;
   left: 0;
 
   width: 100%;
-  height: 2px;
+  height: var(--nprogress-height, 2px);
 }
 
 /* Fancy blur effect */
-#nprogress .peg {
+#nprogress .peg,
+.nprogress-extra .peg {
   display: block;
   position: absolute;
   right: 0px;
   width: 100px;
   height: 100%;
-  box-shadow: 0 0 10px #29d, 0 0 5px #29d;
+  box-shadow: 0 0 10px var(--nprogress-color, #29d), 0 0 5px var(--nprogress-color, #29d);
   opacity: 1.0;
 
   transform: rotate(3deg) translate(0px, -4px);
 }
 
 /* Remove these to get rid of the spinner */
-#nprogress .spinner {
+#nprogress .spinner,
+.nprogress-extra .spinner {
   display: block;
   position: fixed;
-  z-index: 1031;
+  z-index: var(--nprogress-z-index, 1031);
   top: 15px;
   right: 15px;
 }
 
-#nprogress .spinner-icon {
-  width: 18px;
-  height: 18px;
+#nprogress .spinner-icon,
+.nprogress-extra .spinner-icon {
+  width: var(--nprogress-spinner-size, 18px);
+  height: var(--nprogress-spinner-size, 18px);
   box-sizing: border-box;
 
   border: solid 2px transparent;
-  border-top-color: #29d;
-  border-left-color: #29d;
+  border-top-color: var(--nprogress-color, #29d);
+  border-left-color: var(--nprogress-color, #29d);
   border-radius: 50%;
 
   animation: nprogress-spinner 400ms linear infinite;
+}
+
+/* Red even if the colors above are replaced in the CSS of the page */
+#nprogress.nprogress-error .bar,
+.nprogress-extra.nprogress-error .bar {
+  background: var(--nprogress-color);
+}
+
+#nprogress.nprogress-error .peg,
+.nprogress-extra.nprogress-error .peg {
+  box-shadow: 0 0 10px var(--nprogress-color), 0 0 5px var(--nprogress-color);
+}
+
+#nprogress.nprogress-error .spinner-icon,
+.nprogress-extra.nprogress-error .spinner-icon {
+  border-top-color: var(--nprogress-color);
+  border-left-color: var(--nprogress-color);
+  animation-play-state: paused;
+}
+
+/* Right to left */
+.nprogress-rtl .peg {
+  right: auto !important;
+  left: 0;
+  transform: rotate(-3deg) translate(0px, -4px) !important;
+}
+
+.nprogress-rtl .spinner {
+  right: auto !important;
+  left: 15px;
 }
 
 .nprogress-custom-parent {
@@ -66,12 +115,31 @@
   position: relative;
 }
 
-.nprogress-custom-parent #nprogress .spinner,
-.nprogress-custom-parent #nprogress .bar {
+.nprogress-custom-parent > #nprogress .spinner,
+.nprogress-custom-parent > #nprogress .bar,
+.nprogress-custom-parent > .nprogress-extra .spinner,
+.nprogress-custom-parent > .nprogress-extra .bar {
   position: absolute;
 }
 
 @keyframes nprogress-spinner {
   0%   { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
+}
+
+@keyframes nprogress-pulse {
+  50% { opacity: 0.3; }
+}
+
+/* The bar moves by steps instead of sliding, and the spinner blinks slowly instead of turning */
+@media (prefers-reduced-motion: reduce) {
+  #nprogress .bar,
+  .nprogress-extra .bar {
+    transition-property: opacity !important;
+  }
+
+  #nprogress .spinner-icon,
+  .nprogress-extra .spinner-icon {
+    animation: nprogress-pulse 2s ease-in-out infinite;
+  }
 }

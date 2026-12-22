@@ -12,12 +12,14 @@ keep your code. [What changed](./History.md).
 
 - 16 bugs fixed, each with a test that fails on the original.
 - The bar no longer forces the browser to lay out the page each time it moves.
-- TypeScript types included, no dependencies, 1.7 kB minified and gzipped.
+- [Next.js](#nextjs) in one line, a [React](#react) hook, [several bars](#several-bars) at once, a
+  [failed state](#failure), a [delay](#delay) for short loadings.
+- TypeScript types included, no dependencies, 2.3 kB minified and gzipped.
 
 Installation
 ------------
 
-    $ npm install github:robingst/nprogress#v1.0.0
+    $ npm install github:robingst/nprogress#v1.1.0
 
 The package is on GitHub only, not on the npm registry. It is still imported as
 `nprogress`:
@@ -46,6 +48,37 @@ Simply call `start()` and `done()` to control the progress bar.
 NProgress.start();
 NProgress.done();
 ~~~
+
+### Next.js
+
+For the App Router, from Next.js 15.3. Import `nprogress/nprogress.css` in the root
+layout, then create `instrumentation-client.js` at the root of the app, or in `src`:
+
+~~~ js
+import NProgress from 'nprogress';
+export { onRouterTransitionStart } from 'nprogress/next';
+
+NProgress.configure({ delay: 150 });
+~~~
+
+The bar follows links, `router.push()`, and the back and forward buttons. With a
+`loading.js`, it ends when that one appears. A navigation that never shows a page,
+such as a `router.push()` to a file to download, ends after 30 seconds: use a plain
+link for these.
+
+### React
+
+~~~ js
+import { useNProgress } from 'nprogress/react';
+
+function Orders() {
+  const { data, isLoading } = useQuery(ordersQuery);
+  useNProgress(isLoading);
+}
+~~~
+
+Several components can be loading at once: the bar ends with the last one. For
+another bar than the main one, use `useNProgress(isLoading, bar)`.
 
 ### Turbolinks (version 5+)
 Ensure you're using Turbolinks 5+, and use 
@@ -122,6 +155,33 @@ even if it's not being shown. (The default behavior is that *.done()* will not
 NProgress.done(true);
 ~~~
 
+<a name="failure"></a>__Failure:__ When the loading fails, `.fail()` stops the bar where it is, in red, then
+fades it out. A `.done()` that follows does nothing, so it can stay in `finally`. The
+page still has to say what went wrong.
+
+~~~ js
+NProgress.start();
+try {
+  await save();
+} catch (error) {
+  NProgress.fail();
+} finally {
+  NProgress.done();
+}
+~~~
+
+<a name="several-bars"></a>__Several bars:__ `.create()` makes an independent bar, with a copy of the current
+settings.
+
+~~~ js
+const upload = NProgress.create({ parent: '#upload', showSpinner: false });
+upload.start();
+upload.set(0.4);
+~~~
+
+It has the class `nprogress-extra` instead of the id `nprogress`. If its parent leaves
+the page, it is removed.
+
 __Promises:__ Pass promises, native or jQuery, to show the bar until all of them
 are settled.
 
@@ -129,6 +189,9 @@ are settled.
 NProgress.promise(fetch('/api/users'));
 NProgress.promise(fetch('/api/posts'));
 ~~~
+
+A rejected promise ends the bar normally. To show a failure, call `.fail()` in your
+`catch`.
 
 __Remove:__ To hide the bar at once, without the animation of `.done()`:
 
@@ -195,11 +258,48 @@ specify this to change the parent container, with a selector or an element. (def
 NProgress.configure({ parent: '#container' });
 ~~~
 
+<a name="delay"></a>
+#### `delay`
+Wait before showing the bar, in ms. A loading that ends sooner shows nothing. (default: `0`)
+
+~~~ js
+NProgress.configure({ delay: 150 });
+~~~
+
+#### `direction`
+Set to `rtl` to go from right to left, or to `auto` to follow the closest `dir`
+attribute. (default: `ltr`)
+
+~~~ js
+NProgress.configure({ direction: 'auto' });
+~~~
+
+#### `label`, `failLabel` and `announce`
+Name of the bar for screen readers. With `announce`, they say `label` when a loading
+lasts more than a second, and `failLabel` when `.fail()` stops a visible bar. (default: `Loading`,
+`Loading failed` and `false`)
+
+~~~ js
+NProgress.configure({ announce: true, label: 'Chargement', failLabel: 'Échec du chargement' });
+~~~
+
 Customization
 -------------
 
-Just edit `nprogress.css` to your liking. Tip: you probably only want to find
-and replace occurrences of `#29d`.
+Set these CSS variables on `:root`, or on any parent of the bar:
+
+~~~ css
+:root {
+  --nprogress-color: #29d;
+  --nprogress-error-color: #e5484d;
+  --nprogress-height: 2px;
+  --nprogress-spinner-size: 18px;
+  --nprogress-z-index: 1031;
+}
+~~~
+
+When the visitor asks for less motion, the bar moves by steps instead of sliding, and
+the spinner blinks slowly instead of turning.
 
 The included CSS file is pretty minimal... in fact, feel free to scrap it and
 make your own!
