@@ -1,47 +1,42 @@
 {
   "name": "nprogress",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Slim progress bars. A maintained, API-compatible fork of rstacruz/nprogress.",
   "author": "Rico Sta. Cruz <hi@ricostacruz.com>",
-  "description": "Simple slim progress bars",
-  "version": "0.2.0",
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/rstacruz/nprogress.git"
+    "url": "git+https://github.com/robingst/nprogress.git"
   },
-  "scripts": {
-    "test": "mocha"
+  "bugs": {
+    "url": "https://github.com/robingst/nprogress/issues"
   },
   "main": "nprogress.js",
-  "license": "MIT",
+  "types": "nprogress.d.ts",
+  "style": "nprogress.css",
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "nprogress.js",
+    "nprogress.css",
+    "nprogress.d.ts",
+    "History.md",
+    "License.md"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p test",
+    "lint": "oxlint nprogress.js test bench",
+    "bench": "node bench/bench.mjs"
+  },
   "devDependencies": {
-    "chai": "~1.6.1",
-    "jquery": "^3.5.0",
-    "jsdom": "^5.4.3",
-    "mocha": "^2.2.4",
-    "mocha-jsdom": "^0.3.0"
-  },
-  "dependencies": {},
-  "jspm": {
-    "format": "global",
-    "shim": {
-      "nprogress": {
-        "deps": [
-          "./nprogress.css!"
-        ]
-      }
-    },
-    "dependencies": {
-      "css": "*"
-    }
-  },
-  "spm": {
-    "main": "nprogress.js",
-    "output": [
-      "nprogress.css"
-    ],
-    "ignore": [
-      "support",
-      "test",
-      "vendor"
-    ]
+    "@vitest/browser-playwright": "^5.1.2",
+    "oxlint": "^1.99.0",
+    "playwright": "1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }

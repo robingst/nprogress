@@ -1,3 +1,44 @@
+## v1.0.0 - December 22, 2026
+
+First version of this fork, based on the master branch of
+[rstacruz/nprogress](https://github.com/rstacruz/nprogress). Numbers refer to its issues and pull requests.
+
+Fixed:
+
+ * `start()` called shortly after `done()` shows a bar that stays, instead of one that fades out and disappears.
+ * `start()` called several times no longer speeds up the bar.
+ * `remove()` stops the progress, the bar no longer comes back by itself. (#66)
+ * `minimum: 0` no longer blocks the bar. (#257)
+ * `set(NaN)`, as in `loaded / total` with an unknown total, no longer leaves the bar on screen forever.
+ * The bar goes in the body when `parent` is not in the page, instead of throwing an error or staying invisible. (#103, #191, #246)
+ * The parent gets its class removed even if the `parent` setting changed in the meantime.
+ * No error when `barSelector` matches nothing in the template. (#241)
+ * `promise()` takes native promises. (#166)
+ * `promise()` no longer moves the bar backwards, nor brings it back after `remove()`. A promise that never settles no longer blocks the next ones after `remove()`.
+ * Calls on the server do nothing, instead of throwing an error. (#159)
+ * `trickle: false` applies to a bar already shown.
+ * A fixed header no longer covers the bar while it fades out. (#56, #138, #224)
+ * The bar takes no room in a flex or grid page. (#223)
+ * A custom parent keeps its own `position`, such as `fixed` for a modal.
+ * No more invalid ARIA roles in the default template. (#180, #183, #232)
+
+Faster:
+
+ * No forced layout when the bar moves. (#222)
+ * Only the position and the opacity of the bar are animated, instead of `all`.
+
+Added: TypeScript types.
+
+To check when upgrading:
+
+ * CSS or scripts that look for `[role="bar"]` or `[role="spinner"]` in the default template should use `.bar` and `.spinner`. Custom templates with these roles keep working.
+ * If you wrote your own CSS instead of using `nprogress.css`, copy the `#nprogress` rule to get the fix for flex and grid pages.
+ * The bar and the spinner fade out one by one, not their `#nprogress` container. A background of your own on `#nprogress` disappears at once.
+ * A custom parent with an explicit `position: static` needs `position: relative`.
+ * `status` is `null` after `remove()`.
+ * Browsers without `classList` or unprefixed transforms (Internet Explorer 9 and older) are no longer supported.
+ * From the npm version 0.2.0, the bar also moves differently: `easing` is `linear` instead of `ease`, `trickleSpeed` is 200 instead of 800, and `trickleRate` is gone. These changes were on master but never released.
+
 ## [v0.2.0] - May 13, 2015
 
 This is a maintenance release with cleanups. No functionality changes were introduced.

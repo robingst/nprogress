@@ -1,25 +1,18 @@
 Testing
 -------
 
-    $ npm install
-    $ npm test
+    $ pnpm install
+    $ pnpm exec playwright install
+    $ pnpm test
 
-or try it out in the browser:
+To run the same tests against another copy of the library:
 
-    $ open test/index.html
-
-Testing component build
------------------------
-
-    $ component install
-    $ component build
-    $ open test/component.html
+    $ NPROGRESS_DIR=path/to/folder pnpm test
 
 Releasing
 ---------
 
-    $ npm test
-    $ bump *.json nprogress.js          # bump version numbers
-    $ git release 0.1.1                 # release to bower/github
-    $ npm publish                       # release to npm
-    $ git push origin master:gh-pages   # update the site
+Change the version in `package.json`, `bower.json`, `component.json`, `nprogress.js`
+and the install command of the Readme, complete `History.md`, then tag:
+
+    $ git tag v1.0.1 && git push origin master v1.0.1

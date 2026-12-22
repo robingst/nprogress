@@ -1,37 +1,41 @@
 NProgress
 =========
 
-[![Status](https://api.travis-ci.org/rstacruz/nprogress.svg?branch=master)](http://travis-ci.org/rstacruz/nprogress) 
-[![npm version](https://img.shields.io/npm/v/nprogress.png)](https://npmjs.org/package/nprogress "View this project on npm")
-[![jsDelivr Hits](https://data.jsdelivr.com/v1/package/npm/nprogress/badge?style=rounded)](https://www.jsdelivr.com/package/npm/nprogress)
-
 > Minimalist progress bar
 
 Slim progress bars for Ajax'y applications. Inspired by Google, YouTube, and
 Medium.
 
+This is a maintained fork of [rstacruz/nprogress](https://github.com/rstacruz/nprogress),
+whose last release dates from 2015. The API is the same: replace the package and
+keep your code. [What changed](./History.md).
+
+- 16 bugs fixed, each with a test that fails on the original.
+- The bar no longer forces the browser to lay out the page each time it moves.
+- TypeScript types included, no dependencies, 1.7 kB minified and gzipped.
+
 Installation
 ------------
 
-Add [nprogress.js] and [nprogress.css] to your project.
+    $ npm install github:robingst/nprogress#v1.0.0
+
+The package is on GitHub only, not on the npm registry. It is still imported as
+`nprogress`:
+
+~~~ js
+import NProgress from 'nprogress';
+import 'nprogress/nprogress.css';
+~~~
+
+You no longer need `@types/nprogress`.
+
+Without a bundler, add [nprogress.js](./nprogress.js) and
+[nprogress.css](./nprogress.css) to your project:
 
 ```html
 <script src='nprogress.js'></script>
 <link rel='stylesheet' href='nprogress.css'/>
 ```
-
-NProgress is available via [bower] and [npm].
-
-    $ npm install --save nprogress
-
-Also available via [unpkg] CDN:
-
-- https://unpkg.com/nprogress@0.2.0/nprogress.js
-- https://unpkg.com/nprogress@0.2.0/nprogress.css
-
-[bower]: http://bower.io/search/?q=nprogress
-[npm]: https://www.npmjs.org/package/nprogress
-[unpkg]: https://unpkg.com/
 
 Basic usage
 -----------
@@ -118,6 +122,20 @@ even if it's not being shown. (The default behavior is that *.done()* will not
 NProgress.done(true);
 ~~~
 
+__Promises:__ Pass promises, native or jQuery, to show the bar until all of them
+are settled.
+
+~~~ js
+NProgress.promise(fetch('/api/users'));
+NProgress.promise(fetch('/api/posts'));
+~~~
+
+__Remove:__ To hide the bar at once, without the animation of `.done()`:
+
+~~~ js
+NProgress.remove();
+~~~
+
 __Get the status value:__ To get the status value, use `.status`
 
 Configuration
@@ -132,18 +150,18 @@ NProgress.configure({ minimum: 0.1 });
 
 #### `template`
 You can change the markup using `template`. To keep the progress
-bar working, keep an element with `role='bar'` in there. See the [default template]
-for reference.
+bar working, keep an element with the class `bar` in there, or set `barSelector`.
+See the [default template] for reference.
 
 ~~~ js
 NProgress.configure({
-  template: "<div class='....'>...</div>"
+  template: "<div class='bar'>...</div>"
 });
 ~~~
 
 #### `easing` and `speed`
 Adjust animation settings using *easing* (a CSS easing string)
-and *speed* (in ms). (default: `ease` and `200`)
+and *speed* (in ms). (default: `linear` and `200`)
 
 ~~~ js
 NProgress.configure({ easing: 'ease', speed: 500 });
@@ -157,7 +175,7 @@ NProgress.configure({ trickle: false });
 ~~~
 
 #### `trickleSpeed`
-Adjust how often to trickle/increment, in ms.
+Adjust how often to trickle/increment, in ms. (default: `200`)
 
 ~~~ js
 NProgress.configure({ trickleSpeed: 200 });
@@ -171,7 +189,7 @@ NProgress.configure({ showSpinner: false });
 ~~~
 
 #### `parent`
-specify this to change the parent container. (default: `body`)
+specify this to change the parent container, with a selector or an element. (default: `body`)
 
 ~~~ js
 NProgress.configure({ parent: '#container' });
@@ -191,28 +209,36 @@ Resources
 
  * [New UI Pattern: Website Loading Bars](http://www.usabilitypost.com/2013/08/19/new-ui-pattern-website-loading-bars/) (usabilitypost.com)
 
+Speed
+-----
+
+Measured with `pnpm bench` in Chromium, on a page of 3,000 rows that adds more of
+them while the bar moves 50 times:
+
+|                                          | 0.2.0 (master) | this fork |
+|------------------------------------------|---------------:|----------:|
+| Time in NProgress                        | 133 ms | 6 ms |
+| Page layouts, one move per frame         | 51 | 50 |
+| Page layouts, five moves per frame       | 251 | 50 |
+| Style and layout, five moves per frame   | 391 ms | 144 ms |
+
+With one move per frame, the browser has the same layout to do either way: it is
+only no longer done in the middle of your code. The gain in total work comes when
+the bar moves several times per frame.
+
 Support
 -------
 
-__Bugs and requests__: submit them through the project's issues tracker.<br>
-[![Issues](http://img.shields.io/github/issues/rstacruz/nprogress.svg)]( https://github.com/rstacruz/nprogress/issues )
+Submit bugs and requests in the [issues](https://github.com/robingst/nprogress/issues).
 
-__Questions__: ask them at StackOverflow with the tag *nprogress*.<br>
-[![StackOverflow](http://img.shields.io/badge/stackoverflow-nprogress-brightgreen.svg)]( http://stackoverflow.com/questions/tagged/nprogress )
-
-__Chat__: join us at gitter.im.<br>
-[![Chat](http://img.shields.io/badge/gitter-rstacruz/nprogress-brightgreen.svg)]( https://gitter.im/rstacruz/nprogress )
-
-[default template]: https://github.com/rstacruz/nprogress/blob/master/nprogress.js#L31
+[default template]: ./nprogress.js
 [Turbolinks]: https://github.com/rails/turbolinks
-[nprogress.js]: http://ricostacruz.com/nprogress/nprogress.js
-[nprogress.css]: http://ricostacruz.com/nprogress/nprogress.css
 
 Thanks
 ------
 
 **NProgress** © 2013-2017, Rico Sta. Cruz. Released under the [MIT License].<br>
-Authored and maintained by Rico Sta. Cruz with help from [contributors].
+Authored by Rico Sta. Cruz with help from [contributors].
 
 > [ricostacruz.com](http://ricostacruz.com) &nbsp;&middot;&nbsp;
 > GitHub [@rstacruz](https://github.com/rstacruz) &nbsp;&middot;&nbsp;
@@ -220,6 +246,3 @@ Authored and maintained by Rico Sta. Cruz with help from [contributors].
 
 [MIT License]: http://mit-license.org/
 [contributors]: http://github.com/rstacruz/nprogress/contributors
-
-[![](https://img.shields.io/github/followers/rstacruz.svg?style=social&label=@rstacruz)](https://github.com/rstacruz) &nbsp;
-[![](https://img.shields.io/twitter/follow/rstacruz.svg?style=social&label=@rstacruz)](https://twitter.com/rstacruz)

@@ -1,4 +1,5 @@
-/* NProgress, (c) 2013, 2014 Rico Sta. Cruz - http://ricostacruz.com/nprogress
+/* NProgress, (c) 2013-2017 Rico Sta. Cruz
+ * https://github.com/robingst/nprogress
  * @license MIT */
 
 ;(function(root, factory) {
@@ -14,7 +15,7 @@
 })(this, function() {
   var NProgress = {};
 
-  NProgress.version = '0.2.0';
+  NProgress.version = '1.0.0';
 
   var Settings = NProgress.settings = {
     minimum: 0.08,
@@ -27,8 +28,13 @@
     barSelector: '[role="bar"]',
     spinnerSelector: '[role="spinner"]',
     parent: 'body',
-    template: '<div class="bar" role="bar"><div class="peg"></div></div><div class="spinner" role="spinner"><div class="spinner-icon"></div></div>'
+    template: '<div class="bar"><div class="peg"></div></div><div class="spinner"><div class="spinner-icon"></div></div>'
   };
+
+  var trickleTimer = null,
+      doneTimer    = null, // Set from `set(1)` until the bar is removed
+      customParent = null, // The parent that got the `nprogress-custom-parent` class
+      promises     = { initial: 0, current: 0 };
 
   /**
    * Updates configuration.
@@ -38,11 +44,9 @@
    *     });
    */
   NProgress.configure = function(options) {
-    var key, value;
-    for (key in options) {
-      value = options[key];
-      if (value !== undefined && options.hasOwnProperty(key)) Settings[key] = value;
-    }
+    Object.keys(options || {}).forEach(function(key) {
+      if (options[key] !== undefined) Settings[key] = options[key];
+    });
 
     return this;
   };
@@ -61,47 +65,28 @@
    */
 
   NProgress.set = function(n) {
-    var started = NProgress.isStarted();
+    if (!hasDOM()) return this;
 
+    // `loaded / total` is NaN when the total is unknown: stay in place.
+    n = +n;
+    if (isNaN(n)) n = NProgress.status || 0;
     n = clamp(n, Settings.minimum, 1);
+
+    if (doneTimer) {
+      if (n === 1) return this;
+      // The previous bar is still on its way out: start over with a new one.
+      NProgress.remove();
+    }
+
+    if (n === NProgress.status && NProgress.isRendered()) return this;
+
+    var progress = NProgress.render(!NProgress.isStarted()),
+        bar      = findPart(progress, Settings.barSelector, '.bar') || progress.firstElementChild;
+
     NProgress.status = (n === 1 ? null : n);
 
-    var progress = NProgress.render(!started),
-        bar      = progress.querySelector(Settings.barSelector),
-        speed    = Settings.speed,
-        ease     = Settings.easing;
-
-    progress.offsetWidth; /* Repaint */
-
-    queue(function(next) {
-      // Set positionUsing if it hasn't already been set
-      if (Settings.positionUsing === '') Settings.positionUsing = NProgress.getPositioningCSS();
-
-      // Add transition
-      css(bar, barPositionCSS(n, speed, ease));
-
-      if (n === 1) {
-        // Fade out
-        css(progress, {
-          transition: 'none',
-          opacity: 1
-        });
-        progress.offsetWidth; /* Repaint */
-
-        setTimeout(function() {
-          css(progress, {
-            transition: 'all ' + speed + 'ms linear',
-            opacity: 0
-          });
-          setTimeout(function() {
-            NProgress.remove();
-            next();
-          }, speed);
-        }, speed);
-      } else {
-        setTimeout(next, speed);
-      }
-    });
+    if (bar) moveBar(bar, n);
+    if (n === 1) finish(progress, bar);
 
     return this;
   };
@@ -118,25 +103,33 @@
    *
    */
   NProgress.start = function() {
-    if (!NProgress.status) NProgress.set(0);
+    if (!hasDOM()) return this;
 
-    var work = function() {
-      setTimeout(function() {
-        if (!NProgress.status) return;
-        NProgress.trickle();
-        work();
-      }, Settings.trickleSpeed);
-    };
+    if (!NProgress.isStarted()) {
+      clearTimeout(trickleTimer);
+      trickleTimer = null;
+      NProgress.set(0);
+    }
 
-    if (Settings.trickle) work();
+    // A single loop, however many times start() is called.
+    if (Settings.trickle && !trickleTimer) scheduleTrickle();
 
     return this;
   };
 
+  function scheduleTrickle() {
+    trickleTimer = setTimeout(function() {
+      trickleTimer = null;
+      if (!hasDOM() || !NProgress.isStarted() || !Settings.trickle) return;
+      NProgress.trickle();
+      scheduleTrickle();
+    }, Settings.trickleSpeed);
+  }
+
   /**
    * Hides the progress bar.
-   * This is the *sort of* the same as setting the status to 100%, with the
-   * difference being `done()` makes some placebo effect of some realistic motion.
+   * This is the same as setting the status to 100%, except that it does
+   * nothing when the bar is not shown.
    *
    *     NProgress.done();
    *
@@ -146,9 +139,9 @@
    */
 
   NProgress.done = function(force) {
-    if (!force && !NProgress.status) return this;
+    if (!force && !NProgress.isStarted()) return this;
 
-    return NProgress.inc(0.3 + 0.5 * Math.random()).set(1);
+    return NProgress.set(1);
   };
 
   /**
@@ -156,24 +149,19 @@
    */
 
   NProgress.inc = function(amount) {
+    if (!NProgress.isStarted()) return NProgress.start();
+
     var n = NProgress.status;
 
-    if (!n) {
-      return NProgress.start();
-    } else if(n > 1) {
-      return;
-    } else {
-      if (typeof amount !== 'number') {
-        if (n >= 0 && n < 0.2) { amount = 0.1; }
-        else if (n >= 0.2 && n < 0.5) { amount = 0.04; }
-        else if (n >= 0.5 && n < 0.8) { amount = 0.02; }
-        else if (n >= 0.8 && n < 0.99) { amount = 0.005; }
-        else { amount = 0; }
-      }
-
-      n = clamp(n + amount, 0, 0.994);
-      return NProgress.set(n);
+    if (typeof amount !== 'number') {
+      if (n < 0.2) { amount = 0.1; }
+      else if (n < 0.5) { amount = 0.04; }
+      else if (n < 0.8) { amount = 0.02; }
+      else if (n < 0.99) { amount = 0.005; }
+      else { amount = 0; }
     }
+
+    return NProgress.set(clamp(n + amount, 0, 0.994));
   };
 
   NProgress.trickle = function() {
@@ -181,40 +169,44 @@
   };
 
   /**
-   * Waits for all supplied jQuery promises and
-   * increases the progress as the promises resolve.
+   * Waits for all supplied promises, native or jQuery, and
+   * increases the progress as the promises settle.
    *
-   * @param $promise jQUery Promise
+   * @param promise Promise
    */
-  (function() {
-    var initial = 0, current = 0;
-
-    NProgress.promise = function($promise) {
-      if (!$promise || $promise.state() === "resolved") {
-        return this;
-      }
-
-      if (current === 0) {
-        NProgress.start();
-      }
-
-      initial++;
-      current++;
-
-      $promise.always(function() {
-        current--;
-        if (current === 0) {
-            initial = 0;
-            NProgress.done();
-        } else {
-            NProgress.set((initial - current) / initial);
-        }
-      });
-
+  NProgress.promise = function(promise) {
+    if (!hasDOM() || !promise || (promise.state && promise.state() === 'resolved')) {
       return this;
-    };
+    }
+    if (typeof promise.then !== 'function') {
+      throw new TypeError('NProgress.promise() needs a promise');
+    }
 
-  })();
+    NProgress.start();
+
+    var batch = promises;
+    batch.initial++;
+    batch.current++;
+
+    function settle() {
+      // The bar was removed since: this promise no longer counts.
+      if (batch !== promises) return;
+
+      batch.current--;
+      var ratio = (batch.initial - batch.current) / batch.initial;
+
+      if (batch.current === 0) {
+        batch.initial = 0;
+        NProgress.done();
+      } else if (NProgress.isStarted() && ratio > NProgress.status) {
+        NProgress.set(ratio);
+      }
+    }
+
+    promise.then(settle, settle);
+
+    return this;
+  };
 
   /**
    * (Internal) renders the progress bar markup based on the `template`
@@ -222,53 +214,55 @@
    */
 
   NProgress.render = function(fromStart) {
-    if (NProgress.isRendered()) return document.getElementById('nprogress');
+    var progress = document.getElementById('nprogress');
+    if (progress) return progress;
 
-    addClass(document.documentElement, 'nprogress-busy');
+    document.documentElement.classList.add('nprogress-busy');
 
-    var progress = document.createElement('div');
+    progress = document.createElement('div');
     progress.id = 'nprogress';
     progress.innerHTML = Settings.template;
 
+    var bar     = findPart(progress, Settings.barSelector, '.bar') || progress.firstElementChild,
+        spinner = findPart(progress, Settings.spinnerSelector, '.spinner'),
+        parent  = findParent();
 
+    if (bar) placeBar(bar, fromStart ? 0 : NProgress.status || 0);
+    if (spinner && !Settings.showSpinner) spinner.parentNode.removeChild(spinner);
 
-    var bar = progress.querySelector(Settings.barSelector),
-        perc = fromStart ? '-100' : toBarPerc(NProgress.status || 0),
-        parent = isDOM(Settings.parent)
-          ? Settings.parent
-          : document.querySelector(Settings.parent),
-        spinner
-
-    css(bar, {
-      transition: 'all 0 linear',
-      transform: 'translate3d(' + perc + '%,0,0)'
-    });
-
-    if (!Settings.showSpinner) {
-      spinner = progress.querySelector(Settings.spinnerSelector);
-      spinner && removeElement(spinner);
+    releaseParent();
+    if (parent && parent !== document.body) {
+      customParent = parent;
+      parent.classList.add('nprogress-custom-parent');
     }
 
-    if (parent != document.body) {
-      addClass(parent, 'nprogress-custom-parent');
-    }
-
-    parent.appendChild(progress);
+    // There is no body yet when called from a script in the <head>.
+    (parent || document.body || document.documentElement).appendChild(progress);
     return progress;
   };
 
   /**
-   * Removes the element. Opposite of render().
+   * Removes the element at once, and stops the progress. Opposite of render().
    */
 
   NProgress.remove = function() {
-    removeClass(document.documentElement, 'nprogress-busy');
-    var parent = isDOM(Settings.parent)
-      ? Settings.parent
-      : document.querySelector(Settings.parent)
-    removeClass(parent, 'nprogress-custom-parent')
+    clearTimeout(trickleTimer);
+    clearTimeout(doneTimer);
+    trickleTimer = doneTimer = null;
+    promises = { initial: 0, current: 0 };
+    NProgress.status = null;
+
+    if (!hasDOM()) return;
+
+    document.documentElement.classList.remove('nprogress-busy');
+    releaseParent();
+
     var progress = document.getElementById('nprogress');
-    progress && removeElement(progress);
+    if (!progress) return;
+
+    // It may have been shown by another copy of the library.
+    progress.parentNode.classList.remove('nprogress-custom-parent');
+    progress.parentNode.removeChild(progress);
   };
 
   /**
@@ -276,49 +270,24 @@
    */
 
   NProgress.isRendered = function() {
-    return !!document.getElementById('nprogress');
+    return hasDOM() && !!document.getElementById('nprogress');
   };
 
   /**
-   * Determine which positioning CSS rule to use.
+   * Determine which positioning CSS rule to use. Every browser has 3D
+   * transforms now; set `positionUsing` to choose another one.
    */
 
   NProgress.getPositioningCSS = function() {
-    // Sniff on document.body.style
-    var bodyStyle = document.body.style;
-
-    // Sniff prefixes
-    var vendorPrefix = ('WebkitTransform' in bodyStyle) ? 'Webkit' :
-                       ('MozTransform' in bodyStyle) ? 'Moz' :
-                       ('msTransform' in bodyStyle) ? 'ms' :
-                       ('OTransform' in bodyStyle) ? 'O' : '';
-
-    if (vendorPrefix + 'Perspective' in bodyStyle) {
-      // Modern browsers with 3D support, e.g. Webkit, IE10
-      return 'translate3d';
-    } else if (vendorPrefix + 'Transform' in bodyStyle) {
-      // Browsers without 3D support, e.g. IE9
-      return 'translate';
-    } else {
-      // Browsers without translate() support, e.g. IE7-8
-      return 'margin';
-    }
+    return 'translate3d';
   };
 
   /**
    * Helpers
    */
 
-  function isDOM (obj) {
-    if (typeof HTMLElement === 'object') {
-      return obj instanceof HTMLElement
-    }
-    return (
-      obj &&
-      typeof obj === 'object' &&
-      obj.nodeType === 1 &&
-      typeof obj.nodeName === 'string'
-    )
+  function hasDOM() {
+    return typeof document !== 'undefined';
   }
 
   function clamp(n, min, max) {
@@ -328,171 +297,87 @@
   }
 
   /**
-   * (Internal) converts a percentage (`0..1`) to a bar translateX
-   * percentage (`-100%..0%`).
+   * (Internal) finds the bar or the spinner in the template. The class is
+   * there for the default template, which has no `role`: `bar` and `spinner`
+   * are not valid ARIA roles.
    */
 
-  function toBarPerc(n) {
-    return (-1 + n) * 100;
-  }
-
-
-  /**
-   * (Internal) returns the correct CSS for changing the bar's
-   * position given an n percentage, and speed and ease from Settings
-   */
-
-  function barPositionCSS(n, speed, ease) {
-    var barCSS;
-
-    if (Settings.positionUsing === 'translate3d') {
-      barCSS = { transform: 'translate3d('+toBarPerc(n)+'%,0,0)' };
-    } else if (Settings.positionUsing === 'translate') {
-      barCSS = { transform: 'translate('+toBarPerc(n)+'%,0)' };
-    } else {
-      barCSS = { 'margin-left': toBarPerc(n)+'%' };
-    }
-
-    barCSS.transition = 'all '+speed+'ms '+ease;
-
-    return barCSS;
+  function findPart(progress, selector, className) {
+    return progress.querySelector(selector) || progress.querySelector(className);
   }
 
   /**
-   * (Internal) Queues a function to be executed.
+   * (Internal) the `parent` setting as an element, `null` if it is not in the page.
    */
 
-  var queue = (function() {
-    var pending = [];
+  function findParent() {
+    var parent = Settings.parent;
+    if (typeof parent === 'string') return document.querySelector(parent);
+    return parent && parent.isConnected !== false ? parent : null;
+  }
 
-    function next() {
-      var fn = pending.shift();
-      if (fn) {
-        fn(next);
-      }
-    }
-
-    return function(fn) {
-      pending.push(fn);
-      if (pending.length == 1) next();
-    };
-  })();
+  function releaseParent() {
+    if (customParent) customParent.classList.remove('nprogress-custom-parent');
+    customParent = null;
+  }
 
   /**
-   * (Internal) Applies css properties to an element, similar to the jQuery
-   * css method.
+   * (Internal) returns the CSS property that positions the bar, and its value
+   * for `n` (`0..1`).
+   */
+
+  function barPosition(n) {
+    var percentage = (-1 + n) * 100 + '%',
+        using      = Settings.positionUsing || NProgress.getPositioningCSS();
+
+    if (using === 'margin') return { name: 'marginLeft', value: percentage };
+    if (using === 'translate') return { name: 'transform', value: 'translate(' + percentage + ',0)' };
+    return { name: 'transform', value: 'translate3d(' + percentage + ',0,0)' };
+  }
+
+  function placeBar(bar, n) {
+    var position = barPosition(n);
+    bar.style[position.name] = position.value;
+  }
+
+  /**
+   * (Internal) moves the bar to `n`, with a CSS transition.
    *
-   * While this helper does assist with vendor prefixed property names, it
-   * does not perform any manipulation of values prior to setting styles.
+   * The browser must have seen the starting point of a bar that never moved,
+   * or there is no transition. Reading a computed style is enough for that,
+   * and only once: `offsetWidth` lays out the whole page each time.
    */
 
-  var css = (function() {
-    var cssPrefixes = [ 'Webkit', 'O', 'Moz', 'ms' ],
-        cssProps    = {};
+  function moveBar(bar, n) {
+    var speed    = Settings.speed,
+        property = barPosition(n).name === 'marginLeft' ? 'margin-left' : 'transform';
 
-    function camelCase(string) {
-      return string.replace(/^-ms-/, 'ms-').replace(/-([\da-z])/gi, function(match, letter) {
-        return letter.toUpperCase();
+    if (!bar.nprogressMoved) void window.getComputedStyle(bar).opacity;
+    bar.nprogressMoved = true;
+
+    bar.style.transition = property + ' ' + speed + 'ms ' + Settings.easing + ', opacity ' + speed + 'ms linear';
+    placeBar(bar, n);
+  }
+
+  /**
+   * (Internal) waits for the bar to reach the end, fades it out and removes it.
+   *
+   * The parts fade one by one rather than all at once through their parent: an
+   * `opacity` there would cancel their `z-index`, and a fixed header would
+   * cover them.
+   */
+
+  function finish(progress, bar) {
+    var speed = Settings.speed;
+
+    doneTimer = setTimeout(function() {
+      [].forEach.call(progress.children, function(part) {
+        if (part !== bar) part.style.transition = 'opacity ' + speed + 'ms linear';
+        part.style.opacity = 0;
       });
-    }
 
-    function getVendorProp(name) {
-      var style = document.body.style;
-      if (name in style) return name;
-
-      var i = cssPrefixes.length,
-          capName = name.charAt(0).toUpperCase() + name.slice(1),
-          vendorName;
-      while (i--) {
-        vendorName = cssPrefixes[i] + capName;
-        if (vendorName in style) return vendorName;
-      }
-
-      return name;
-    }
-
-    function getStyleProp(name) {
-      name = camelCase(name);
-      return cssProps[name] || (cssProps[name] = getVendorProp(name));
-    }
-
-    function applyCss(element, prop, value) {
-      prop = getStyleProp(prop);
-      element.style[prop] = value;
-    }
-
-    return function(element, properties) {
-      var args = arguments,
-          prop,
-          value;
-
-      if (args.length == 2) {
-        for (prop in properties) {
-          value = properties[prop];
-          if (value !== undefined && properties.hasOwnProperty(prop)) applyCss(element, prop, value);
-        }
-      } else {
-        applyCss(element, args[1], args[2]);
-      }
-    }
-  })();
-
-  /**
-   * (Internal) Determines if an element or space separated list of class names contains a class name.
-   */
-
-  function hasClass(element, name) {
-    var list = typeof element == 'string' ? element : classList(element);
-    return list.indexOf(' ' + name + ' ') >= 0;
-  }
-
-  /**
-   * (Internal) Adds a class to an element.
-   */
-
-  function addClass(element, name) {
-    var oldList = classList(element),
-        newList = oldList + name;
-
-    if (hasClass(oldList, name)) return;
-
-    // Trim the opening space.
-    element.className = newList.substring(1);
-  }
-
-  /**
-   * (Internal) Removes a class from an element.
-   */
-
-  function removeClass(element, name) {
-    var oldList = classList(element),
-        newList;
-
-    if (!hasClass(element, name)) return;
-
-    // Replace the class name.
-    newList = oldList.replace(' ' + name + ' ', ' ');
-
-    // Trim the opening and closing spaces.
-    element.className = newList.substring(1, newList.length - 1);
-  }
-
-  /**
-   * (Internal) Gets a space separated list of the class names on the element.
-   * The list is wrapped with a single space on each end to facilitate finding
-   * matches within the list.
-   */
-
-  function classList(element) {
-    return (' ' + (element && element.className || '') + ' ').replace(/\s+/gi, ' ');
-  }
-
-  /**
-   * (Internal) Removes an element from the DOM.
-   */
-
-  function removeElement(element) {
-    element && element.parentNode && element.parentNode.removeChild(element);
+      doneTimer = setTimeout(function() { NProgress.remove(); }, speed);
+    }, speed);
   }
 
   return NProgress;
